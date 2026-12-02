@@ -3,7 +3,7 @@
 # The Matrix Scorecards analysis, written out to Google Sheets from Colab.
 #
 # What you get each report month
-#   Drive folder 1r0U51qVnj7aPGrDP5VxzxVVDMtWp8U-a / {year} /
+#   Drive folder 1r0U51qVnj7aPGrDP5VxzxVVDMtWp8U-a / {year} / {Month} /
 #   one spreadsheet per county, named "QuIPS CQI Nakuru November 2026"
 #   Index                  deliveries and links
 #   All facilities         county roll-up
@@ -847,6 +847,47 @@ def _find_spreadsheet(drive, name, parent_id):
     return found[0]['id'] if found else None
 
 
+def _list_spreadsheets(drive, parent_id):
+    query = (
+        "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false "
+        "and '%s' in parents" % parent_id
+    )
+    files = []
+    page_token = None
+    while True:
+        found = drive.files().list(
+            q=query,
+            fields='nextPageToken, files(id,name)',
+            pageSize=100,
+            pageToken=page_token,
+        ).execute()
+        files.extend(found.get('files', []))
+        page_token = found.get('nextPageToken')
+        if not page_token:
+            return files
+
+
+def _move_spreadsheet(drive, file_id, source_id, destination_id):
+    drive.files().update(
+        fileId=file_id,
+        addParents=destination_id,
+        removeParents=source_id,
+        fields='id, parents',
+    ).execute()
+
+
+def _move_month_files(drive, year_id, month_id, export_period):
+    """Move this month's spreadsheets from the year folder into the month folder."""
+    suffix = ' ' + export_period.strftime('%B %Y')
+    moved = []
+    for item in _list_spreadsheets(drive, year_id):
+        if not str(item.get('name', '')).endswith(suffix):
+            continue
+        _move_spreadsheet(drive, item['id'], year_id, month_id)
+        moved.append(item['name'])
+    return moved
+
+
 def _update_values(worksheet, values):
     try:
         worksheet.update(values, 'A1', value_input_option='RAW')
@@ -990,10 +1031,11 @@ def _share(spreadsheet, emails, link_sharing):
 def export_to_sheets(report_month=None, folder_id=None, share_with=None, link_sharing=False, source=None):
     """Create or update one spreadsheet per county for the report month.
 
-    Files go in folder_id / {year} /, named "QuIPS CQI {County} {Month} {Year}".
-    The year folder is created when that year first appears. Each file covers
-    that month and the five months before it. report_month is 'YYYY-MM', or
-    None for the current month. folder_id defaults to the shared QuIPS Drive folder.
+    Files go in folder_id / {year} / {Month} /, named "QuIPS CQI {County} {Month} {Year}".
+    A spreadsheet already in the year folder is moved into that month folder.
+    Each file covers that month, through its last day, and the five months
+    before it. report_month is 'YYYY-MM', or None for the current month.
+    folder_id defaults to the shared QuIPS Drive folder.
     """
     prepare_data(source)
     export_period = report_period(report_month)
@@ -1012,19 +1054,24 @@ def export_to_sheets(report_month=None, folder_id=None, share_with=None, link_sh
     if not root_id:
         root_id = _folder(drive, ROOT_FOLDER_NAME)
     year_id = _folder(drive, str(export_period.year), root_id)
+    month_name = export_period.strftime('%B')
+    month_id = _folder(drive, month_name, year_id)
+    moved = _move_month_files(drive, year_id, month_id, export_period)
+    for name in moved:
+        print(f'  Moved into {export_period.year}/{month_name}: {name}')
     generated_at = datetime.now(ZoneInfo(TIMEZONE)).strftime('%d %b %Y %H:%M')
     written = []
 
     for county in plan:
-        file_id = _find_spreadsheet(drive, county['file_name'], year_id)
+        file_id = _find_spreadsheet(drive, county['file_name'], month_id)
         if file_id:
             spreadsheet = gc.open_by_key(file_id)
-            action = 'updated'
+            action = 'moved' if county['file_name'] in moved else 'updated'
         else:
             created = drive.files().create(body={
                 'name': county['file_name'],
                 'mimeType': 'application/vnd.google-apps.spreadsheet',
-                'parents': [year_id],
+                'parents': [month_id],
             }, fields='id').execute()
             spreadsheet = gc.open_by_key(created['id'])
             action = 'created'
@@ -1096,7 +1143,7 @@ def export_to_sheets(report_month=None, folder_id=None, share_with=None, link_sh
         print(f"  {county['label']} ({action}): {spreadsheet.url}")
         written.append({'county': county['label'], 'action': action, 'url': spreadsheet.url})
 
-    print(f'Folder: https://drive.google.com/drive/folders/{year_id}')
+    print(f'Folder: https://drive.google.com/drive/folders/{month_id}')
     return written
 
 
@@ -1118,7 +1165,10 @@ def describe_plan(data, report_month=None):
         prepare_data()
     export_period = report_period(report_month)
     plan = build_export_plan(df, export_period)
-    print(f"{export_period.strftime('%B %Y')}: {len(plan)} county file(s) in {export_period.year}/")
+    print(
+        f"{export_period.strftime('%B %Y')}: {len(plan)} county file(s) "
+        f"in {export_period.year}/{export_period.strftime('%B')}/"
+    )
     for county in plan:
         print(
             f"  {county['file_name']}: {county['this_month']} deliveries, "

@@ -4,7 +4,7 @@
  * Monthly share-out of the Matrix Scorecards dashboard.
  *
  * Each report month produces one Google spreadsheet per county, saved in
- * the shared Drive folder under a year subfolder (2026, 2027, ...):
+ * the shared Drive folder under the year, then the month (2026/November):
  *
  *   QuIPS CQI Nakuru November 2026
  *
@@ -439,13 +439,16 @@ function exportYearMonth_(yearMonth, dryRun) {
   var cfg = loadConfig_();
   var root = rootFolder_(cfg);
   var yearFolder = getOrCreateFolder_(root, yearMonth.slice(0, 4));
+  var monthFolder = getOrCreateFolder_(yearFolder, monthLabelLong_(yearMonth).split(' ')[0]);
+  var moved = moveMonthFiles_(yearFolder, monthFolder, yearMonth);
   var generatedAt = Utilities.formatDate(new Date(), cfg.timezone, 'dd MMM yyyy HH:mm');
   var lines = [summary, ''];
+  if (moved.length) lines.push('Moved into ' + yearMonth.slice(0, 4) + '/' + monthFolder.getName() + ': ' + moved.join(', '));
 
   for (var i = 0; i < plan.length; i++) {
     var county = plan[i];
     try {
-      var written = writeCountyFile_(yearFolder, county, yearMonth, generatedAt, cfg.dataUrl);
+      var written = writeCountyFile_(monthFolder, county, yearMonth, generatedAt, cfg.dataUrl, moved);
       shareFile_(written.file, county.countyKey, cfg);
       appendLog_(root, [
         generatedAt,
@@ -1513,7 +1516,22 @@ function padRow_(row, colCount) {
 // GOOGLE SHEETS / DRIVE
 // =====================================================
 
-function writeCountyFile_(monthFolder, county, yearMonth, generatedAt, dataUrl) {
+function moveMonthFiles_(yearFolder, monthFolder, yearMonth) {
+  var suffix = ' ' + monthLabelLong_(yearMonth);
+  var files = yearFolder.getFiles();
+  var moved = [];
+  while (files.hasNext()) {
+    var file = files.next();
+    var name = file.getName();
+    if (name.length >= suffix.length && name.slice(-suffix.length) === suffix) {
+      file.moveTo(monthFolder);
+      moved.push(name);
+    }
+  }
+  return moved;
+}
+
+function writeCountyFile_(monthFolder, county, yearMonth, generatedAt, dataUrl, movedNames) {
   void yearMonth;
   void dataUrl;
   var existing = monthFolder.getFilesByName(county.fileName);
@@ -1521,7 +1539,7 @@ function writeCountyFile_(monthFolder, county, yearMonth, generatedAt, dataUrl) 
   var action;
   if (existing.hasNext()) {
     ss = SpreadsheetApp.openById(existing.next().getId());
-    action = 'updated';
+    action = movedNames && movedNames.indexOf(county.fileName) !== -1 ? 'moved' : 'updated';
   } else {
     ss = SpreadsheetApp.create(county.fileName);
     DriveApp.getFileById(ss.getId()).moveTo(monthFolder);
