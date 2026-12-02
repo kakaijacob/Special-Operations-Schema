@@ -610,7 +610,8 @@ function windowMonthKeys_(exportMonth) {
 function formatSubmitted_(value) {
   var match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return '';
-  return Number(match[3]) + ' ' + MONTH_NAMES[Number(match[2]) - 1] + ' ' + match[1];
+  var full = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return Number(match[3]) + ' ' + full[Number(match[2]) - 1] + ' ' + match[1];
 }
 
 function displayPlace_(value) {
@@ -1345,8 +1346,9 @@ function asLabel_(value) {
 
 function layoutIndexSheet_(county, generatedAt) {
   var layout = createLayout_(4);
-  var reportLabel = monthLabel_(county.allScorecard.exportMonth);
-  var firstLabel = monthLabel_(county.allScorecard.months[0] || county.allScorecard.exportMonth);
+  var reportLabel = monthLabelLong_(county.allScorecard.exportMonth);
+  var firstLabel = monthLabelLong_(county.allScorecard.months[0] || county.allScorecard.exportMonth);
+  var endLabel = lastDayOfMonth_(Number(county.allScorecard.exportMonth.slice(0, 4)), Number(county.allScorecard.exportMonth.slice(5, 7))) + ' ' + reportLabel;
 
   addMerged_(layout, plainCell_('Quality Intrapartum Care Surveillance', {
     bg: COLOR_TITLE, color: COLOR_WHITE, bold: true, size: 16
@@ -1359,9 +1361,9 @@ function layoutIndexSheet_(county, generatedAt) {
     { color: COLOR_NOTE, size: 9 }
   ), 18);
   addMerged_(layout, plainCell_(
-    county.thisMonth + ' deliveries in ' + reportLabel + ' across ' + county.facilities.length +
+    county.thisMonth + ' deliveries in ' + reportLabel + ', through ' + endLabel + ', across ' + county.facilities.length +
     ' facilities. Scores on each tab include ' + county.through + ' deliveries from ' +
-    firstLabel + ' through ' + reportLabel + '.',
+    firstLabel + ' through ' + endLabel + '.',
     { size: 10 }
   ), 32);
   addBlank_(layout);

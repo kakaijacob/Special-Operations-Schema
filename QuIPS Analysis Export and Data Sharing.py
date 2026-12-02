@@ -534,7 +534,7 @@ def _latest_label(frame):
     latest = frame['date_submitted'].max()
     if pd.isna(latest):
         return ''
-    return f"{latest.day} {latest.strftime('%b %Y')}"
+    return f"{latest.day} {latest.strftime('%B %Y')}"
 
 
 def build_export_plan(data, export_period):
@@ -701,14 +701,16 @@ def _append_section(grid, section, number, report_at):
 
 def layout_index(county, generated_at):
     grid = _grid(4)
-    report = county['export_period'].strftime('%b %Y')
-    first = county['scorecard']['months'][0].strftime('%b %Y') if county['scorecard']['months'] else report
+    period = county['export_period']
+    report = period.strftime('%B %Y')
+    last_day = f'{period.days_in_month} {report}'
+    first = county['scorecard']['months'][0].strftime('%B %Y') if county['scorecard']['months'] else report
     _add(grid, [_cell('Quality Intrapartum Care Surveillance', bg=COLOR_TITLE, color='#ffffff', bold=True, size=16)], 36, merge=True)
     _add(grid, [_cell(f"{county['label']}  ·  {report}", bg='#e8f4f8', bold=True, size=13)], 24, merge=True)
     _add(grid, [_cell(f"Generated {generated_at}  ·  Latest submission in this file: {county['latest'] or '—'}", color=COLOR_NOTE, size=9)], 18, merge=True)
     _add(grid, [_cell(
-        f"{county['this_month']} deliveries in {report} across {len(county['facilities'])} facilities. "
-        f"Scores on each tab include {county['through']} deliveries from {first} through {report}.",
+        f"{county['this_month']} deliveries in {report}, through {last_day}, across {len(county['facilities'])} facilities. "
+        f"Scores on each tab include {county['through']} deliveries from {first} through {last_day}.",
         wrap=True,
     )], 32, merge=True)
     _add(grid, [_cell('')], 10)
