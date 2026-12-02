@@ -440,7 +440,7 @@ function exportYearMonth_(yearMonth, dryRun) {
   var root = rootFolder_(cfg);
   var yearFolder = getOrCreateFolder_(root, yearMonth.slice(0, 4));
   var monthFolder = getOrCreateFolder_(yearFolder, monthLabelLong_(yearMonth).split(' ')[0]);
-  var moved = moveMonthFiles_(yearFolder, monthFolder, yearMonth);
+  var moved = moveMonthFiles_(yearFolder, yearMonth.slice(0, 4));
   var generatedAt = Utilities.formatDate(new Date(), cfg.timezone, 'dd MMM yyyy HH:mm');
   var lines = [summary, ''];
   if (moved.length) lines.push('Moved into ' + yearMonth.slice(0, 4) + '/' + monthFolder.getName() + ': ' + moved.join(', '));
@@ -1516,17 +1516,28 @@ function padRow_(row, colCount) {
 // GOOGLE SHEETS / DRIVE
 // =====================================================
 
-function moveMonthFiles_(yearFolder, monthFolder, yearMonth) {
-  var suffix = ' ' + monthLabelLong_(yearMonth);
+function monthOfFileName_(name, year) {
+  var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var parts = String(name).split(' ');
+  if (parts.length < 3) return '';
+  var fileYear = parts[parts.length - 1];
+  var month = parts[parts.length - 2];
+  if (fileYear !== String(year) || months.indexOf(month) === -1) return '';
+  return month;
+}
+
+function moveMonthFiles_(yearFolder, year) {
   var files = yearFolder.getFiles();
-  var moved = [];
+  var pending = [];
   while (files.hasNext()) {
     var file = files.next();
-    var name = file.getName();
-    if (name.length >= suffix.length && name.slice(-suffix.length) === suffix) {
-      file.moveTo(monthFolder);
-      moved.push(name);
-    }
+    var monthName = monthOfFileName_(file.getName(), year);
+    if (monthName) pending.push({ id: file.getId(), name: file.getName(), month: monthName });
+  }
+  var moved = [];
+  for (var i = 0; i < pending.length; i++) {
+    DriveApp.getFileById(pending[i].id).moveTo(getOrCreateFolder_(yearFolder, pending[i].month));
+    moved.push(pending[i].name);
   }
   return moved;
 }
@@ -1986,6 +1997,7 @@ if (typeof module !== 'undefined' && module.exports) {
     quipsScore_: quipsScore_,
     sectionScore_: sectionScore_,
     monthLabel_: monthLabel_,
+    monthOfFileName_: monthOfFileName_,
     prevMonthKey_: prevMonthKey_,
     windowMonthKeys_: windowMonthKeys_,
     lastDayOfMonth_: lastDayOfMonth_,

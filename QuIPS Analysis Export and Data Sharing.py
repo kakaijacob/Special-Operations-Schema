@@ -876,13 +876,28 @@ def _move_spreadsheet(drive, file_id, source_id, destination_id):
     ).execute()
 
 
-def _move_month_files(drive, year_id, month_id, export_period):
-    """Move this month's spreadsheets from the year folder into the month folder."""
-    suffix = ' ' + export_period.strftime('%B %Y')
+_MONTH_NAMES = (
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+)
+
+
+def _month_of_filename(name, year):
+    """Return the month folder for 'QuIPS CQI Nakuru November 2026', or ''."""
+    parts = str(name).rsplit(' ', 2)
+    if len(parts) < 3 or parts[-1] != str(year) or parts[-2] not in _MONTH_NAMES:
+        return ''
+    return parts[-2]
+
+
+def _move_month_files(drive, year_id, year):
+    """Move spreadsheets sitting in the year folder into October, November, and so on."""
     moved = []
     for item in _list_spreadsheets(drive, year_id):
-        if not str(item.get('name', '')).endswith(suffix):
+        month_name = _month_of_filename(item.get('name', ''), year)
+        if not month_name:
             continue
+        month_id = _folder(drive, month_name, year_id)
         _move_spreadsheet(drive, item['id'], year_id, month_id)
         moved.append(item['name'])
     return moved
@@ -1056,7 +1071,7 @@ def export_to_sheets(report_month=None, folder_id=None, share_with=None, link_sh
     year_id = _folder(drive, str(export_period.year), root_id)
     month_name = export_period.strftime('%B')
     month_id = _folder(drive, month_name, year_id)
-    moved = _move_month_files(drive, year_id, month_id, export_period)
+    moved = _move_month_files(drive, year_id, export_period.year)
     for name in moved:
         print(f'  Moved into {export_period.year}/{month_name}: {name}')
     generated_at = datetime.now(ZoneInfo(TIMEZONE)).strftime('%d %b %Y %H:%M')
